@@ -265,6 +265,9 @@ void aligned_free(void *ptr);
 
 #define USER_AGENT PACKAGE_NAME "/" PACKAGE_VERSION
 
+// revision of the RainbowMiner edition: upstream version plus xN, the git tag is v<revision>
+#define RBM_EDITION "8.26x4"
+
 #ifdef __cplusplus
 extern "C" {
 #endif

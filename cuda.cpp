@@ -275,6 +275,25 @@ double throughput2intensity(uint32_t throughput)
 	return intensity;
 }
 
+static pthread_mutex_t cuda_setup_lock = PTHREAD_MUTEX_INITIALIZER;
+
+cudaError_t cuda_device_setup(int dev_id, unsigned int flags)
+{
+	pthread_mutex_lock(&cuda_setup_lock);
+	cudaError_t err = cudaSetDevice(dev_id);
+#if CUDART_VERSION < 12000
+	// up to CUDA 11 the context does not exist yet at this point, the reset only clears a leftover one.
+	// Since CUDA 12 cudaSetDevice creates the context right away: a reset would destroy it while the driver
+	// still starts its worker threads, which corrupts the heap. The flags of an existing context can be set.
+	if(err == cudaSuccess)
+		err = cudaDeviceReset();
+#endif
+	if(err == cudaSuccess)
+		err = cudaSetDeviceFlags(flags);
+	pthread_mutex_unlock(&cuda_setup_lock);
+	return err;
+}
+
 void cuda_reset_device(int thr_id, bool *init)
 {
 	int dev_id = device_map[thr_id];

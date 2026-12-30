@@ -15,10 +15,11 @@ static uint32_t *d_resultNonce[MAX_GPUS];
 __constant__ uint32_t GPUstate[30]; // Single GPU
 __constant__ uint32_t pTarget[8]; // Single GPU
 
-texture<unsigned int, 1, cudaReadModeElementType> mixTab0Tex;
-texture<unsigned int, 1, cudaReadModeElementType> mixTab1Tex;
-texture<unsigned int, 1, cudaReadModeElementType> mixTab2Tex;
-texture<unsigned int, 1, cudaReadModeElementType> mixTab3Tex;
+// lookup tables in constant memory (texture references are gone since CUDA 12)
+__constant__ uint32_t c_mixTab0[256];
+__constant__ uint32_t c_mixTab1[256];
+__constant__ uint32_t c_mixTab2[256];
+__constant__ uint32_t c_mixTab3[256];
 
 #if USE_SHARED
 #define mixtab0(x) (*((uint32_t*)mixtabs + (    (x))))
@@ -26,10 +27,10 @@ texture<unsigned int, 1, cudaReadModeElementType> mixTab3Tex;
 #define mixtab2(x) (*((uint32_t*)mixtabs + (512+(x))))
 #define mixtab3(x) (*((uint32_t*)mixtabs + (768+(x))))
 #else
-#define mixtab0(x) tex1Dfetch(mixTab0Tex, x)
-#define mixtab1(x) tex1Dfetch(mixTab1Tex, x)
-#define mixtab2(x) tex1Dfetch(mixTab2Tex, x)
-#define mixtab3(x) tex1Dfetch(mixTab3Tex, x)
+#define mixtab0(x) c_mixTab0[x]
+#define mixtab1(x) c_mixTab1[x]
+#define mixtab2(x) c_mixTab2[x]
+#define mixtab3(x) c_mixTab3[x]
 #endif
 
 /* TABELLEN */
@@ -554,10 +555,10 @@ fugue256_gpu_hash(int thr_id, uint32_t threads, uint32_t startNounce, void *outp
 #if USE_SHARED
 	__shared__ uint32_t mixtabs[1024];
 
-	*(mixtabs + (    threadIdx.x)) = tex1Dfetch(mixTab0Tex, threadIdx.x);
-	*(mixtabs + (256+threadIdx.x)) = tex1Dfetch(mixTab1Tex, threadIdx.x);
-	*(mixtabs + (512+threadIdx.x)) = tex1Dfetch(mixTab2Tex, threadIdx.x);
-	*(mixtabs + (768+threadIdx.x)) = tex1Dfetch(mixTab3Tex, threadIdx.x);
+	*(mixtabs + (    threadIdx.x)) = c_mixTab0[threadIdx.x];
+	*(mixtabs + (256+threadIdx.x)) = c_mixTab1[threadIdx.x];
+	*(mixtabs + (512+threadIdx.x)) = c_mixTab2[threadIdx.x];
+	*(mixtabs + (768+threadIdx.x)) = c_mixTab3[threadIdx.x];
 
 	__syncthreads();
 #endif
@@ -708,29 +709,17 @@ fugue256_gpu_hash(int thr_id, uint32_t threads, uint32_t startNounce, void *outp
 	}
 }
 
-#define texDef(texname, texmem, texsource, texsize) \
-	unsigned int *texmem; \
-	cudaMalloc(&texmem, texsize); \
-	cudaMemcpyAsync(texmem, texsource, texsize, cudaMemcpyHostToDevice, gpustream[thr_id]); \
-	texname.normalized = 0; \
-	texname.filterMode = cudaFilterModePoint; \
-	texname.addressMode[0] = cudaAddressModeClamp; \
-	{ cudaChannelFormatDesc channelDesc = cudaCreateChannelDesc<unsigned int>(); \
-	  cudaBindTexture(NULL, &texname, texmem, &channelDesc, texsize ); }
-
 
 void fugue256_cpu_init(int thr_id, uint32_t threads)
 {
-	CUDA_SAFE_CALL(cudaSetDevice(device_map[thr_id]));
-	CUDA_SAFE_CALL(cudaDeviceReset());
-	CUDA_SAFE_CALL(cudaSetDeviceFlags(cudaschedule));
+	CUDA_SAFE_CALL(cuda_device_setup(device_map[thr_id], cudaschedule));
 	CUDA_SAFE_CALL(cudaDeviceSetCacheConfig(cudaFuncCachePreferL1));
 
 	// Kopiere die Hash-Tabellen in den GPU-Speicher
-	texDef(mixTab0Tex, mixTab0m, mixtab0_cpu, sizeof(uint32_t)*256);
-	texDef(mixTab1Tex, mixTab1m, mixtab1_cpu, sizeof(uint32_t)*256);
-	texDef(mixTab2Tex, mixTab2m, mixtab2_cpu, sizeof(uint32_t)*256);
-	texDef(mixTab3Tex, mixTab3m, mixtab3_cpu, sizeof(uint32_t)*256);
+	CUDA_SAFE_CALL(cudaMemcpyToSymbol(c_mixTab0, mixtab0_cpu, sizeof(uint32_t)*256, 0, cudaMemcpyHostToDevice));
+	CUDA_SAFE_CALL(cudaMemcpyToSymbol(c_mixTab1, mixtab1_cpu, sizeof(uint32_t)*256, 0, cudaMemcpyHostToDevice));
+	CUDA_SAFE_CALL(cudaMemcpyToSymbol(c_mixTab2, mixtab2_cpu, sizeof(uint32_t)*256, 0, cudaMemcpyHostToDevice));
+	CUDA_SAFE_CALL(cudaMemcpyToSymbol(c_mixTab3, mixtab3_cpu, sizeof(uint32_t)*256, 0, cudaMemcpyHostToDevice));
 
 	// Speicher für alle Ergebnisse belegen
 	CUDA_SAFE_CALL(cudaMalloc(&d_fugue256_hashoutput[thr_id], 8ULL * sizeof(uint32_t) * threads));

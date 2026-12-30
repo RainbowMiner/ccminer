@@ -264,6 +264,10 @@ static __device__ __forceinline__ uint64_t cuda_swab64(uint64_t x)
 /*********************************************************************/
 // Macros to catch CUDA errors in CUDA runtime calls
 extern void proper_exit(int reason);
+// selects the device and sets the schedule flags, one mining thread at a time.
+// The device is reset first only up to CUDA 11: see the comment in cuda.cpp
+extern cudaError_t cuda_device_setup(int dev_id, unsigned int flags);
+
 #define CUDA_SAFE_CALL(call)                                          \
 do {                                                                  \
 	cudaError_t err = call;                                           \

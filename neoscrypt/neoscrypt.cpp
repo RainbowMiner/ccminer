@@ -35,9 +35,7 @@ int scanhash_neoscrypt(bool stratum, int thr_id, uint32_t *pdata,
 
 	if(!init)
 	{
-		CUDA_SAFE_CALL(cudaSetDevice(device_map[thr_id]));
-		CUDA_SAFE_CALL(cudaDeviceReset());
-		CUDA_SAFE_CALL(cudaSetDeviceFlags(cudaschedule));
+		CUDA_SAFE_CALL(cuda_device_setup(device_map[thr_id], cudaschedule));
 		CUDA_SAFE_CALL(cudaDeviceSetCacheConfig(cudaFuncCachePreferL1));
 
 		cudaDeviceProp props;
@@ -153,7 +151,34 @@ int scanhash_neoscrypt(bool stratum, int thr_id, uint32_t *pdata,
 			use_tpruvot = true;        // benchmark needed
 		}
 
-		throughputmax = device_intensity(device_map[thr_id], __func__, intensity) / 2;
+		uint32_t dev_intensity = device_intensity(device_map[thr_id], __func__, intensity);
+		if(dev_intensity == intensity)
+		{
+			// the default has to fit into the free memory of the card (see the buffers in neoscrypt_init / neoscrypt_cpu_init_2stream)
+			const uint64_t mem_per_thread = use_tpruvot ?
+				(32ULL * 128 + 3 * 32) * sizeof(uint64_t) :
+				(2 * 32ULL * 128 + 3 * 32) * sizeof(uint64_t) + 128 * sizeof(uint32_t);
+			size_t mem_free = 0, mem_total = 0;
+			if(cudaMemGetInfo(&mem_free, &mem_total) == cudaSuccess && mem_free > 0)
+			{
+				const uint64_t mem_avail = (uint64_t)mem_free / 10 * 9;
+				unsigned int fit = intensity;
+				if((uint64_t)(fit / 2) * mem_per_thread > mem_avail && fit > 256 * 64 * 5)
+					fit = 256 * 64 * 5;
+				while(fit > 256 * 64 && (uint64_t)(fit / 2) * mem_per_thread > mem_avail)
+					fit /= 2;
+				if(fit != intensity)
+				{
+					applog(LOG_WARNING, "GPU #%d: default intensity %.3f needs %u MB, %u MB are free: reduced to %.3f",
+						   device_map[thr_id], throughput2intensity(intensity),
+						   (uint32_t)(((uint64_t)(intensity / 2) * mem_per_thread) >> 20), (uint32_t)(mem_free >> 20),
+						   throughput2intensity(fit));
+					intensity = dev_intensity = fit;
+					api_set_throughput(device_map[thr_id], fit);
+				}
+			}
+		}
+		throughputmax = dev_intensity / 2;
 		//		cudaDeviceSetCacheConfig(cudaFuncCachePreferL1);	
 		if(throughputmax == intensity/2)
 			applog(LOG_INFO, "GPU #%d: using default intensity %.3f", device_map[thr_id], throughput2intensity(throughputmax*2));

@@ -933,11 +933,18 @@ void bench_set_throughput(int thr_id, uint32_t throughput)
 /* to be able to report the default value set in each algo */
 void api_set_throughput(int thr_id, uint32_t throughput)
 {
-	if(thr_id < MAX_GPUS && thr_info)
+	// the callers hand over the device id (device_map[thr_id]): thr_info has one entry per mining thread,
+	// so the id must be mapped back or '-d 5,6' writes behind the end of the table
+	if(thr_id >= 0 && thr_id < MAX_GPUS && thr_info)
 	{
-		struct cgpu_info *cgpu = &thr_info[thr_id].gpu;
-		cgpu->intensity = throughput2intensity(throughput);
-		if(cgpu->throughput != throughput) cgpu->throughput = throughput;
+		for(int i = 0; i < opt_n_threads && i < MAX_GPUS; i++)
+		{
+			if(device_map[i] != thr_id)
+				continue;
+			struct cgpu_info *cgpu = &thr_info[i].gpu;
+			cgpu->intensity = throughput2intensity(throughput);
+			if(cgpu->throughput != throughput) cgpu->throughput = throughput;
+		}
 	}
 	// to display in bench results
 	if(opt_benchmark)

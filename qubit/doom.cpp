@@ -49,9 +49,7 @@ extern int scanhash_doom(int thr_id, uint32_t *pdata,
 	{
 		if(throughputmax == 1<<22)
 			applog(LOG_INFO, "GPU #%d: using default intensity 22", device_map[thr_id]);
-		CUDA_SAFE_CALL(cudaSetDevice(device_map[thr_id]));
-		CUDA_SAFE_CALL(cudaDeviceReset());
-		CUDA_SAFE_CALL(cudaSetDeviceFlags(cudaschedule));
+		CUDA_SAFE_CALL(cuda_device_setup(device_map[thr_id], cudaschedule));
 		CUDA_SAFE_CALL(cudaDeviceSetCacheConfig(cudaFuncCachePreferL1));
 		CUDA_SAFE_CALL(cudaStreamCreate(&gpustream[thr_id]));
 #if defined WIN32 && !defined _WIN64

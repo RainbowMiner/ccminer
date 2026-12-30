@@ -10,9 +10,6 @@
 uint32_t *d_state[MAX_GPUS];
 uint4 *d_temp4[MAX_GPUS];
 
-// texture bound to d_temp4[thr_id], for read access in Compaction kernel
-texture<uint4, 1, cudaReadModeElementType> texRef1D_128;
-
 __constant__ uint8_t c_perm[8][8] =
 {
 	{ 2, 3, 6, 7, 0, 1, 4, 5 },
@@ -510,14 +507,6 @@ int x11_simd512_cpu_init(int thr_id, uint32_t threads)
 	size_t temp4size = sizeof(uint4) * 64 * threads;
 	CUDA_SAFE_CALL(cudaMalloc(&d_temp4[thr_id], temp4size));
 	CUDA_SAFE_CALL(cudaMalloc(&d_state[thr_id], sizeof(int) * 32 * threads));
-
-	// Texture for 128-Bit Zugriffe
-	cudaChannelFormatDesc channelDesc128 = cudaCreateChannelDesc<uint4>();
-	texRef1D_128.normalized = 0;
-	texRef1D_128.filterMode = cudaFilterModePoint;
-	texRef1D_128.addressMode[0] = cudaAddressModeClamp;
-
-	CUDA_SAFE_CALL(cudaBindTexture(0, &texRef1D_128, d_temp4[thr_id], &channelDesc128, temp4size));
 
 	return 0;
 }

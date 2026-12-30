@@ -118,9 +118,7 @@ int scanhash_lyra2v3(int thr_id, uint32_t *pdata,
 		size_t matrix_sz = 16 * sizeof(uint64_t) * 4 * 3;
 		if(throughputmax == intensity)
 			applog(LOG_INFO, "GPU #%d: using default intensity %.3f", device_map[thr_id], throughput2intensity(throughputmax));
-		CUDA_SAFE_CALL(cudaSetDevice(device_map[thr_id]));
-		CUDA_SAFE_CALL(cudaDeviceReset());
-		CUDA_SAFE_CALL(cudaSetDeviceFlags(cudaschedule));
+		CUDA_SAFE_CALL(cuda_device_setup(device_map[thr_id], cudaschedule));
 		CUDA_SAFE_CALL(cudaDeviceSetCacheConfig(cudaFuncCachePreferL1));
 
 //		blake256_cpu_init(thr_id, throughput);
