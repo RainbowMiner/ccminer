@@ -28,6 +28,12 @@ The revision is the upstream version plus xN (`RBM_EDITION` in miner.h, shown in
 
 Windows build: `build-win.ps1` (Visual Studio with the v142 toolset and the CUDA toolkits), output in `Release\x64-cuda<version>`. It builds the CUDA 12.8 and 11.8 variants; the CUDA 11.6 and 11.4 binaries stay at 8.26x3.
 
+### 8.26x5
+
+* fix a heap overflow at every start: the thread table was one entry too short for the monitor thread, which could end in a random crash, mostly within the first seconds or at a pool reconnect
+* Stratum: fix a double free when a rejected subscribe is retried and the retry fails
+* Stratum: the socket lock was released twice in stratum_connect
+
 ### 8.26x4
 
 * Neoscrypt: a default intensity that does not fit into the free memory of the card is reduced instead of ending in "out of memory" (8 GB RTX 30 cards, RTX 2080)

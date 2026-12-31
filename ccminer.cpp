@@ -3216,7 +3216,8 @@ int main(int argc, char *argv[])
 		proper_exit(EXIT_FAILURE);
 	}
 
-	thr_info = (struct thr_info *)calloc(opt_n_threads + 4, sizeof(*thr));
+	// mining threads plus workio, longpoll, stratum, api and monitor (opt_n_threads + 0 .. + 4)
+	thr_info = (struct thr_info *)calloc(opt_n_threads + 5, sizeof(*thr));
 	if(thr_info == NULL)
 	{
 		applog(LOG_ERR, "Out of memory!");
